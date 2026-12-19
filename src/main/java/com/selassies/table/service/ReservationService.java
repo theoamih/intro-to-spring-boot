@@ -36,7 +36,7 @@ public class ReservationService {
 
     public ReservationResponse create(ReservationRequest request) {
         requireTable(request.tableId());
-        requireFreeSeating(request.tableId(), request.date(), request.time());
+        requireFreeSeating(request.tableId(), request.date(), request.time(),null);
         
         Reservation saved = reservations
                 .save(
@@ -50,8 +50,14 @@ public class ReservationService {
     public ReservationResponse update(Long id, ReservationRequest request) {
         find(id);
         requireTable(request.tableId());
-        Reservation saved = reservations.save(new Reservation(id, request.tableId(), request.date(),
-                request.time(), request.partySize(), request.guestName(), request.phone()));
+        requireFreeSeating(request.tableId(), request.date(), request.time(),id);
+         
+        Reservation saved = reservations
+            .save(
+                new Reservation(id, request.tableId(), request.date(),
+                request.time(), request.partySize(), request.guestName(), request.phone())
+            );
+            
         return toResponse(saved);
     }
 
@@ -71,13 +77,13 @@ public class ReservationService {
     }
     
     
-    private void requireFreeSeating(Long tableId,LocalDate date, LocalTime time){
+    private void requireFreeSeating(Long tableId,LocalDate date, LocalTime time, Long excludingId){
         LocalDateTime start = LocalDateTime.of(date,time);
         LocalDateTime end = start.plus(SEATING);
         
         boolean willClash = reservations.findAll()
             .stream()
-            .filter(reservation -> reservation.getTableId().equals(tableId))
+            .filter(reservation -> reservation.getTableId().equals(tableId) && !reservation.getId().equals(excludingId))
             .anyMatch(reservation ->{
                 LocalDateTime otherStart = LocalDateTime.of(reservation.getDate(), reservation.getTime());
                 LocalDateTime otherEnd = otherStart.plus(SEATING);
