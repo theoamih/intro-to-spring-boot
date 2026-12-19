@@ -2,6 +2,7 @@ package com.selassies.table.controller;
 
 import java.net.URI;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,6 +14,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import com.selassies.table.dto.ReservationDetailResponse;
 import com.selassies.table.dto.TableReservationRequest;
+import com.selassies.table.model.BookingResult;
 import com.selassies.table.service.ReservationService;
 
 
@@ -35,16 +37,25 @@ public class TableReservationController {
         @Valid @RequestBody TableReservationRequest request    
     ){
         
-        ReservationDetailResponse created = service.createForTable(tableId, idempotencyKey,request);
-        
+        BookingResult result = service.createForTable(
+            tableId,
+            idempotencyKey,
+            request
+        );
+
         URI location = ServletUriComponentsBuilder
             .fromCurrentContextPath()
             .path("/api/reservations/{id}")
-            .buildAndExpand(created.id())
+            .buildAndExpand(result.reservation().id())
             .toUri();
-            
+
+        HttpStatus status = result.replayed()
+            ? HttpStatus.OK
+            : HttpStatus.CREATED;
+
         return ResponseEntity
-            .created(location)
-            .body(created);    
+            .status(status)
+            .location(location)
+            .body(result.reservation());
     }
 }

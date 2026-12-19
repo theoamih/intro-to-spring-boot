@@ -8,12 +8,14 @@ import com.selassies.table.dto.TableReservationRequest;
 import com.selassies.table.exception.NotFoundException;
 import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
+import com.selassies.table.model.BookingResult;
 import com.selassies.table.model.DiningTable;
 import com.selassies.table.model.Reservation;
 import com.selassies.table.model.ReservationEvent;
 import com.selassies.table.model.ReservationEventType;
 import com.selassies.table.model.ReservationStatus;
 import com.selassies.table.repository.DiningTableRepository;
+import com.selassies.table.repository.IdempotencyKeyRepository;
 import com.selassies.table.repository.ReservationHistoryRepository;
 import com.selassies.table.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 
 @Service
@@ -32,14 +35,23 @@ public class ReservationService {
     private final ReservationRepository reservations;
     private final ReservationHistoryRepository histories;
     private final DiningTableRepository tables;
+    private final IdempotencyKeyRepository idempotencyKeys;
+    
+    
     private static  final Duration SEATING = Duration.ofHours(2);
     
     private final Object reservationLock = new Object();
 
-    public ReservationService(ReservationRepository reservations, DiningTableRepository tables, ReservationHistoryRepository histories) {
+    public ReservationService(
+        ReservationRepository reservations,
+        DiningTableRepository tables, 
+        ReservationHistoryRepository histories,
+        IdempotencyKeyRepository idempotencyKeys
+    ) {
         this.reservations = reservations;
         this.tables = tables;
         this.histories = histories;
+        this.idempotencyKeys = idempotencyKeys;
         
         // At the service construction level to get the seeded data and mark the event as recorded
         reservations
@@ -86,9 +98,9 @@ public class ReservationService {
 
             return toResponse(saved);
         }
-}
+    }
 
-    public ReservationDetailResponse createForTable(
+    public BookingResult createForTable(
         Long tableId,
         String idempotencyKey,
         TableReservationRequest request
@@ -98,8 +110,22 @@ public class ReservationService {
             
             if (idempotencyKey.isBlank()) {
                 throw new BookingRuleException(
-                "Idempotency-Key",
-                "An idempotency key is required."
+                    "Idempotency-Key",
+                    "An idempotency key is required."
+                );
+            }
+            
+            Optional<Long> existingId = idempotencyKeys.findReservationId(idempotencyKey);
+            
+            if (existingId.isPresent()) {
+                
+                Reservation original = reservations
+                    .findById(existingId.get())
+                    .orElseThrow();
+
+                return new BookingResult(
+                    toDetailResponse(original),
+                    true
                 );
             }
             
@@ -116,7 +142,12 @@ public class ReservationService {
                 )
             );
 
-            return toDetailResponse(saved);
+            idempotencyKeys.save(idempotencyKey,saved.getId());
+
+            return new BookingResult(
+                toDetailResponse(saved),
+                false
+            );
         }
     }
 
