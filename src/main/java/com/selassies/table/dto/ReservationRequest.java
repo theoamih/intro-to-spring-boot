@@ -13,5 +13,5 @@ public record ReservationRequest(
         @NotNull LocalTime time,
         @Min(1) int partySize,
         @NotBlank String guestName,
-        @NotBlank String phone) {
-}
+        @NotBlank String phone
+) {}

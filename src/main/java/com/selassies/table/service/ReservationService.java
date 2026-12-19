@@ -4,6 +4,7 @@ import com.selassies.table.dto.ReservationDetailResponse;
 import com.selassies.table.dto.ReservationEventResponse;
 import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
+import com.selassies.table.dto.TableReservationRequest;
 import com.selassies.table.exception.NotFoundException;
 import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
@@ -66,35 +67,49 @@ public class ReservationService {
         }
     }
 
+    
     public ReservationResponse create(ReservationRequest request) {
+        synchronized (reservationLock) {
+            
+            Reservation saved = book(
+                new Reservation(
+                    null,
+                    request.tableId(),
+                    request.date(),
+                    request.time(),
+                    request.partySize(),
+                    request.guestName(),
+                    request.phone(),
+                    ReservationStatus.CONFIRMED
+                )
+            );
 
-        synchronized(reservationLock){
-             DiningTable table = requireTable(request.tableId());
-        
-            if(table.getSeats() < request.partySize()){
-                throw new BookingRuleException("partySize","Party size exceeds the table's seating capacity.");
-            }
-        
-            requireFreeSeating(request.tableId(), request.date(), request.time(),null);
-        
-            Reservation saved = reservations
-                .save(
-                    new Reservation(
-                        null, 
-                        request.tableId(), 
-                        request.date(),
-                        request.time(), 
-                        request.partySize(), 
-                        request.guestName(), 
-                        request.phone(),
-                        ReservationStatus.CONFIRMED
-                    )
-                );
-        
-            record(ReservationEventType.CREATED,saved);      
             return toResponse(saved);
         }
+}
+
+    public ReservationDetailResponse createForTable(
+        Long tableId,
+        TableReservationRequest request
+    ) {
         
+        synchronized (reservationLock) {
+            
+            Reservation saved = book(
+                new Reservation(
+                    null,
+                    tableId,
+                    request.date(),
+                    request.time(),
+                    request.partySize(),
+                    request.guestName(),
+                    request.phone(),
+                    ReservationStatus.CONFIRMED
+                )
+            );
+
+            return toDetailResponse(saved);
+        }
     }
 
     public ReservationResponse update(Long id, ReservationRequest request) {
@@ -203,6 +218,32 @@ public class ReservationService {
             throw new ConflictException("Table " + tableId + " is already reserved during the requested seating");
         }        
         
+    }
+    
+   private Reservation book(Reservation candidate) {
+       
+        DiningTable table = requireTable(candidate.getTableId());
+
+        if (table.getSeats() < candidate.getPartySize()) {
+            throw new BookingRuleException(
+                "partySize",
+                "Party size exceeds the table's seating capacity."
+            );
+        }
+
+        requireFreeSeating(
+            candidate.getTableId(),
+            candidate.getDate(),
+            candidate.getTime(),
+            null
+        );
+
+        Reservation saved = reservations.save(candidate);
+
+        record(ReservationEventType.CREATED,saved
+);
+
+        return saved;
     }
     
     private void record(ReservationEventType type, Reservation snapshot){
