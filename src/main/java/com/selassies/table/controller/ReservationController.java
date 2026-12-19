@@ -1,5 +1,6 @@
 package com.selassies.table.controller;
 
+import com.selassies.table.dto.ReservationEventResponse;
 import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
 import com.selassies.table.service.ReservationService;
@@ -23,18 +24,29 @@ public class ReservationController {
 
     @GetMapping
     public List<ReservationResponse> list(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+        ) {
+            
         return service.list(date);
     }
 
     @GetMapping("/{id}")
-    public ReservationResponse get(@PathVariable Long id) { return service.get(id); }
+    public ReservationResponse get(@PathVariable Long id) { 
+        return service.get(id); 
+    }
+    
+    @GetMapping("/{id}/history")
+    public List<ReservationEventResponse> history(@PathVariable Long id){
+        return service.history(id);
+    }
 
     @PostMapping
     public ResponseEntity<ReservationResponse> create(@Valid @RequestBody ReservationRequest request) {
         ReservationResponse created = service.create(request);
+        
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(created.id()).toUri();
+                
         return ResponseEntity.created(location).body(created);
     }
 
@@ -46,6 +58,7 @@ public class ReservationController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
+        
         return ResponseEntity.noContent().build();
     }
 }

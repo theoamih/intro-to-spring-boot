@@ -1,5 +1,7 @@
 package com.selassies.table.service;
 
+import com.selassies.table.dto.ReservationDetailResponse;
+import com.selassies.table.dto.ReservationEventResponse;
 import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
 import com.selassies.table.exception.NotFoundException;
@@ -25,14 +27,14 @@ import java.util.List;
 public class ReservationService {
 
     private final ReservationRepository reservations;
-    private final ReservationHistoryRepository history;
+    private final ReservationHistoryRepository histories;
     private final DiningTableRepository tables;
     private static  final Duration SEATING = Duration.ofHours(2);
 
-    public ReservationService(ReservationRepository reservations, DiningTableRepository tables, ReservationHistoryRepository history) {
+    public ReservationService(ReservationRepository reservations, DiningTableRepository tables, ReservationHistoryRepository histories) {
         this.reservations = reservations;
         this.tables = tables;
-        this.history = history;
+        this.histories = histories;
         
         // At the service construction level to get the seeded data and mark the event as recorded
         reservations
@@ -119,6 +121,15 @@ public class ReservationService {
             
         record(ReservationEventType.CANCELLED,saved);    
     }
+    
+    public List<ReservationEventResponse> history(Long id){
+        List<ReservationEvent> history = histories.findByReservationId(id);
+        
+        if(history.isEmpty()){
+            throw new NotFoundException("Reservation " + id + " not found");
+        }
+        return toEventResponses(history);
+    }
 
     private Reservation find(Long id) {
         return reservations
@@ -161,7 +172,7 @@ public class ReservationService {
     private void record(ReservationEventType type, Reservation snapshot){
         ReservationEvent event = new ReservationEvent(type,Instant.now(),snapshot);      
           
-        history.append(snapshot.getId(),event);  
+        histories.append(snapshot.getId(),event);  
     }
 
     static ReservationResponse toResponse(Reservation reservation) {
@@ -175,4 +186,27 @@ public class ReservationService {
             reservation.getPhone()
         );
     }
+    
+    static ReservationDetailResponse toDetailResponse(Reservation reservation) {
+        return new ReservationDetailResponse(
+            reservation.getId(),
+            reservation.getTableId(),
+            reservation.getDate(),
+            reservation.getTime(),
+            reservation.getPartySize(), 
+            reservation.getGuestName(),
+            reservation.getPhone(), 
+            reservation.getStatus()
+        );
+}
+
+    static List<ReservationEventResponse> toEventResponses(List<ReservationEvent> events) {
+        return events.stream()
+            .map(event -> new ReservationEventResponse(
+                event.type(),
+                event.timestamp(),
+                toDetailResponse(event.snapshot())
+            ))
+            .toList();
+}
 }
