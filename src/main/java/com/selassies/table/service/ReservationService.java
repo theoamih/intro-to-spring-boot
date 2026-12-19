@@ -5,12 +5,16 @@ import com.selassies.table.dto.ReservationResponse;
 import com.selassies.table.exception.NotFoundException;
 import com.selassies.table.exception.ConflictException;
 import com.selassies.table.model.Reservation;
+import com.selassies.table.model.ReservationEvent;
+import com.selassies.table.model.ReservationEventType;
 import com.selassies.table.model.ReservationStatus;
 import com.selassies.table.repository.DiningTableRepository;
+import com.selassies.table.repository.ReservationHistoryRepository;
 import com.selassies.table.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -21,12 +25,19 @@ import java.util.List;
 public class ReservationService {
 
     private final ReservationRepository reservations;
+    private final ReservationHistoryRepository history;
     private final DiningTableRepository tables;
     private static  final Duration SEATING = Duration.ofHours(2);
 
-    public ReservationService(ReservationRepository reservations, DiningTableRepository tables) {
+    public ReservationService(ReservationRepository reservations, DiningTableRepository tables, ReservationHistoryRepository history) {
         this.reservations = reservations;
         this.tables = tables;
+        this.history = history;
+        
+        // At the service construction level to get the seeded data and mark the event as recorded
+        reservations
+            .findAll()
+            .forEach(reservation -> record(ReservationEventType.RECORDED, reservation));
     }
 
     public List<ReservationResponse> list(LocalDate date) {
@@ -62,7 +73,8 @@ public class ReservationService {
                         ReservationStatus.CONFIRMED
                     )
                 );
-                
+        
+        record(ReservationEventType.CREATED,saved);      
         return toResponse(saved);
     }
 
@@ -84,6 +96,8 @@ public class ReservationService {
                     ReservationStatus.CONFIRMED
                 )
             );
+        
+        record(ReservationEventType.UPDATED,saved);         
             
         return toResponse(saved);
     }
@@ -91,17 +105,19 @@ public class ReservationService {
     public void delete(Long id) {
         Reservation reservation = find(id);
         
-        Reservation newReservation = new Reservation(
-            id, 
-            reservation.getTableId(),
-            reservation.getDate(),
-            reservation.getTime(), 
-            reservation.getPartySize(), 
-            reservation.getGuestName(), 
-            reservation.getPhone(), 
-            ReservationStatus.CANCELLED
-        );
-        reservations.save(newReservation);
+        Reservation saved = reservations
+            .save(new Reservation(
+                id, 
+                reservation.getTableId(),
+                reservation.getDate(),
+                reservation.getTime(), 
+                reservation.getPartySize(), 
+                reservation.getGuestName(), 
+                reservation.getPhone(), 
+                ReservationStatus.CANCELLED
+        ));
+            
+        record(ReservationEventType.CANCELLED,saved);    
     }
 
     private Reservation find(Long id) {
@@ -140,6 +156,12 @@ public class ReservationService {
             throw new ConflictException("Table " + tableId + " is already reserved during the requested seating");
         }        
         
+    }
+    
+    private void record(ReservationEventType type, Reservation snapshot){
+        ReservationEvent event = new ReservationEvent(type,Instant.now(),snapshot);      
+          
+        history.append(snapshot.getId(),event);  
     }
 
     static ReservationResponse toResponse(Reservation reservation) {
