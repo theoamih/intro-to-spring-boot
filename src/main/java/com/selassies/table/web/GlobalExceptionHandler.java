@@ -6,6 +6,7 @@ import com.selassies.table.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -38,6 +39,18 @@ public class GlobalExceptionHandler {
                 exception.getField(),
                 exception.getMessage()
             ));
+    }
+    
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiError> missingHeader(MissingRequestHeaderException exception) {
+        return build(
+            HttpStatus.BAD_REQUEST,
+            "Invalid request",
+            Map.of(
+                exception.getHeaderName(),
+                "An idempotency key is required."
+            )
+        );
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

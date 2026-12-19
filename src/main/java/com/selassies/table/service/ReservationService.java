@@ -90,10 +90,18 @@ public class ReservationService {
 
     public ReservationDetailResponse createForTable(
         Long tableId,
+        String idempotencyKey,
         TableReservationRequest request
     ) {
         
         synchronized (reservationLock) {
+            
+            if (idempotencyKey.isBlank()) {
+                throw new BookingRuleException(
+                "Idempotency-Key",
+                "An idempotency key is required."
+                );
+            }
             
             Reservation saved = book(
                 new Reservation(
