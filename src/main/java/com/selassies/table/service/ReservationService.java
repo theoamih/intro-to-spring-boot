@@ -32,6 +32,8 @@ public class ReservationService {
     private final ReservationHistoryRepository histories;
     private final DiningTableRepository tables;
     private static  final Duration SEATING = Duration.ofHours(2);
+    
+    private final Object reservationLock = new Object();
 
     public ReservationService(ReservationRepository reservations, DiningTableRepository tables, ReservationHistoryRepository histories) {
         this.reservations = reservations;
@@ -45,31 +47,37 @@ public class ReservationService {
     }
 
     public List<ReservationResponse> list(LocalDate date) {
-        List<Reservation> found = date == null ? 
+        synchronized(reservationLock){
+            List<Reservation> found = date == null ? 
             reservations.findAll() : 
             reservations.findByDate(date);
             
-        return found
-            .stream()
-            .filter(reservation -> reservation.getStatus() != ReservationStatus.CANCELLED)
-            .map(ReservationService::toResponse)
-            .toList();
+            return found
+                .stream()
+                .filter(reservation -> reservation.getStatus() != ReservationStatus.CANCELLED)
+                .map(ReservationService::toResponse)
+                .toList();
+        }
     }
 
     public ReservationResponse get(Long id) {
-        return toResponse(find(id)); 
+        synchronized(reservationLock){
+            return toResponse(find(id)); 
+        }
     }
 
     public ReservationResponse create(ReservationRequest request) {
-        DiningTable table = requireTable(request.tableId());
+
+        synchronized(reservationLock){
+             DiningTable table = requireTable(request.tableId());
         
-        if(table.getSeats() < request.partySize()){
-            throw new BookingRuleException("partySize","Party size exceeds the table's seating capacity.");
-        }
+            if(table.getSeats() < request.partySize()){
+                throw new BookingRuleException("partySize","Party size exceeds the table's seating capacity.");
+            }
         
-        requireFreeSeating(request.tableId(), request.date(), request.time(),null);
+            requireFreeSeating(request.tableId(), request.date(), request.time(),null);
         
-        Reservation saved = reservations
+            Reservation saved = reservations
                 .save(
                     new Reservation(
                         null, 
@@ -83,29 +91,33 @@ public class ReservationService {
                     )
                 );
         
-        record(ReservationEventType.CREATED,saved);      
-        return toResponse(saved);
+            record(ReservationEventType.CREATED,saved);      
+            return toResponse(saved);
+        }
+        
     }
 
     public ReservationResponse update(Long id, ReservationRequest request) {
-        Reservation existing = find(id);
-        DiningTable table = requireTable(request.tableId());
+       synchronized(reservationLock){
+           
+            Reservation existing = find(id);
+            DiningTable table = requireTable(request.tableId());
 
-        boolean partyChanged = existing.getPartySize() != request.partySize();
-        boolean tableChanged = !existing.getTableId().equals(request.tableId());
+            boolean partyChanged = existing.getPartySize() != request.partySize();
+            boolean tableChanged = !existing.getTableId().equals(request.tableId());
 
-        if ((partyChanged || tableChanged) && table.getSeats() < request.partySize()) {
+            if ((partyChanged || tableChanged) && table.getSeats() < request.partySize()) {
             
-            throw new BookingRuleException(
-            "partySize",
-            "Party size exceeds the table's seating capacity."
-            );
-        }
+                throw new BookingRuleException(
+                "partySize",
+                "Party size exceeds the table's seating capacity."
+                );
+            }
         
-        requireFreeSeating(request.tableId(), request.date(), request.time(),id);
+            requireFreeSeating(request.tableId(), request.date(), request.time(),id);
          
-        Reservation saved = reservations
-            .save(
+            Reservation saved = reservations
+                .save(
                 new Reservation(
                     id, 
                     request.tableId(), 
@@ -118,36 +130,40 @@ public class ReservationService {
                 )
             );
         
-        record(ReservationEventType.UPDATED,saved);         
-            
-        return toResponse(saved);
+            record(ReservationEventType.UPDATED,saved);         
+            return toResponse(saved);     
+       }
     }
 
     public void delete(Long id) {
-        Reservation reservation = find(id);
+        synchronized(reservationLock){
+            Reservation reservation = find(id);
         
-        Reservation saved = reservations
-            .save(new Reservation(
-                id, 
-                reservation.getTableId(),
-                reservation.getDate(),
-                reservation.getTime(), 
-                reservation.getPartySize(), 
-                reservation.getGuestName(), 
-                reservation.getPhone(), 
-                ReservationStatus.CANCELLED
-        ));
+            Reservation saved = reservations
+                .save(new Reservation(
+                    id, 
+                    reservation.getTableId(),
+                    reservation.getDate(),
+                    reservation.getTime(), 
+                    reservation.getPartySize(), 
+                    reservation.getGuestName(), 
+                    reservation.getPhone(), 
+                    ReservationStatus.CANCELLED
+                ));
             
-        record(ReservationEventType.CANCELLED,saved);    
+            record(ReservationEventType.CANCELLED,saved);   
+        } 
     }
     
     public List<ReservationEventResponse> history(Long id){
-        List<ReservationEvent> history = histories.findByReservationId(id);
+       synchronized(reservationLock){
+            List<ReservationEvent> history = histories.findByReservationId(id);
         
-        if(history.isEmpty()){
-            throw new NotFoundException("Reservation " + id + " not found");
-        }
+            if(history.isEmpty()){
+                throw new NotFoundException("Reservation " + id + " not found");
+            }
         return toEventResponses(history);
+       }
     }
 
     private Reservation find(Long id) {
