@@ -3,12 +3,16 @@ package com.selassies.table.service;
 import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
 import com.selassies.table.exception.NotFoundException;
+import com.selassies.table.exception.ConflictException;
 import com.selassies.table.model.Reservation;
 import com.selassies.table.repository.DiningTableRepository;
 import com.selassies.table.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 @Service
@@ -16,6 +20,7 @@ public class ReservationService {
 
     private final ReservationRepository reservations;
     private final DiningTableRepository tables;
+    private static  final Duration SEATING = Duration.ofHours(2);
 
     public ReservationService(ReservationRepository reservations, DiningTableRepository tables) {
         this.reservations = reservations;
@@ -31,8 +36,14 @@ public class ReservationService {
 
     public ReservationResponse create(ReservationRequest request) {
         requireTable(request.tableId());
-        Reservation saved = reservations.save(new Reservation(null, request.tableId(), request.date(),
-                request.time(), request.partySize(), request.guestName(), request.phone()));
+        requireFreeSeating(request.tableId(), request.date(), request.time());
+        
+        Reservation saved = reservations
+                .save(
+                    new Reservation(null, request.tableId(), request.date(),
+                    request.time(), request.partySize(), request.guestName(), request.phone())
+                );
+                
         return toResponse(saved);
     }
 
@@ -57,6 +68,27 @@ public class ReservationService {
         if (!tables.existsById(tableId)) {
             throw new NotFoundException("Table " + tableId + " not found");
         }
+    }
+    
+    
+    private void requireFreeSeating(Long tableId,LocalDate date, LocalTime time){
+        LocalDateTime start = LocalDateTime.of(date,time);
+        LocalDateTime end = start.plus(SEATING);
+        
+        boolean willClash = reservations.findAll()
+            .stream()
+            .filter(reservation -> reservation.getTableId().equals(tableId))
+            .anyMatch(reservation ->{
+                LocalDateTime otherStart = LocalDateTime.of(reservation.getDate(), reservation.getTime());
+                LocalDateTime otherEnd = otherStart.plus(SEATING);
+                
+                return start.isBefore(otherEnd) && otherStart.isBefore(end);
+            });
+        
+        if(willClash){
+            throw new ConflictException("Table " + tableId + " is already reserved during the requested seating");
+        }        
+        
     }
 
     static ReservationResponse toResponse(Reservation r) {

@@ -1,5 +1,6 @@
 package com.selassies.table.web;
 
+import com.selassies.table.exception.ConflictException;
 import com.selassies.table.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +20,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ApiError> notFound(NotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
+    }
+    
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ApiError> conflict(ConflictException exception){
+        
+        return build(HttpStatus.CONFLICT,exception.getMessage(),Map.of());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
