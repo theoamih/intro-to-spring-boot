@@ -1,5 +1,6 @@
 package com.selassies.table.web;
 
+import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
 import com.selassies.table.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
@@ -27,16 +28,42 @@ public class GlobalExceptionHandler {
         
         return build(HttpStatus.CONFLICT,exception.getMessage(),Map.of());
     }
+    
+    @ExceptionHandler(BookingRuleException.class)
+    public ResponseEntity<ApiError> bookingRule(BookingRuleException exception){
+        return  build(
+            HttpStatus.BAD_REQUEST,
+            "Invalid request",
+            Map.of(
+                exception.getField(),
+                exception.getMessage()
+            ));
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> invalid(MethodArgumentNotValidException ex) {
         Map<String, String> fields = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(f -> fields.put(f.getField(), f.getDefaultMessage()));
-        return build(HttpStatus.BAD_REQUEST, "Invalid request", fields);
+        
+        ex.getBindingResult()
+            .getFieldErrors()
+            .forEach(f -> fields.put(f.getField(), f.getDefaultMessage()));
+            
+        return build(
+            HttpStatus.BAD_REQUEST, 
+            "Invalid request", 
+            fields
+        );
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, Map<String, String> fields) {
         return ResponseEntity.status(status)
-                .body(new ApiError(Instant.now(), status.value(), status.getReasonPhrase(), message, fields));
+                .body(
+                    new ApiError(
+                        Instant.now(), 
+                        status.value(), 
+                        status.getReasonPhrase(),
+                        message,
+                        fields
+                    ));
     }
 }

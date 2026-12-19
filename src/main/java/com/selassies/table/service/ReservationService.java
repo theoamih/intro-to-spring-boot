@@ -5,7 +5,9 @@ import com.selassies.table.dto.ReservationEventResponse;
 import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
 import com.selassies.table.exception.NotFoundException;
+import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
+import com.selassies.table.model.DiningTable;
 import com.selassies.table.model.Reservation;
 import com.selassies.table.model.ReservationEvent;
 import com.selassies.table.model.ReservationEventType;
@@ -59,7 +61,12 @@ public class ReservationService {
     }
 
     public ReservationResponse create(ReservationRequest request) {
-        requireTable(request.tableId());
+        DiningTable table = requireTable(request.tableId());
+        
+        if(table.getSeats() < request.partySize()){
+            throw new BookingRuleException("partySize","Party size exceeds the table's seating capacity.");
+        }
+        
         requireFreeSeating(request.tableId(), request.date(), request.time(),null);
         
         Reservation saved = reservations
@@ -81,8 +88,20 @@ public class ReservationService {
     }
 
     public ReservationResponse update(Long id, ReservationRequest request) {
-        find(id);
-        requireTable(request.tableId());
+        Reservation existing = find(id);
+        DiningTable table = requireTable(request.tableId());
+
+        boolean partyChanged = existing.getPartySize() != request.partySize();
+        boolean tableChanged = !existing.getTableId().equals(request.tableId());
+
+        if ((partyChanged || tableChanged) && table.getSeats() < request.partySize()) {
+            
+            throw new BookingRuleException(
+            "partySize",
+            "Party size exceeds the table's seating capacity."
+            );
+        }
+        
         requireFreeSeating(request.tableId(), request.date(), request.time(),id);
          
         Reservation saved = reservations
@@ -139,10 +158,10 @@ public class ReservationService {
            
     }
 
-    private void requireTable(Long tableId) {
-        if (!tables.existsById(tableId)) {
-            throw new NotFoundException("Table " + tableId + " not found");
-        }
+    private DiningTable requireTable(Long tableId) { 
+        return tables.
+            findById(tableId)
+            .orElseThrow(()-> new  NotFoundException("Table " + tableId + " not found"));
     }
     
     
@@ -156,6 +175,7 @@ public class ReservationService {
                 return  reservation.getTableId().equals(tableId) && 
                         !reservation.getId().equals(excludingId) &&
                         reservation.getStatus() != ReservationStatus.CANCELLED;
+                        
             }).anyMatch(reservation ->{
                 LocalDateTime otherStart = LocalDateTime.of(reservation.getDate(), reservation.getTime());
                 LocalDateTime otherEnd = otherStart.plus(SEATING);
