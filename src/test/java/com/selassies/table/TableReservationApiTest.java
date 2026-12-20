@@ -86,6 +86,16 @@ class TableReservationApiTest {
     }
 
     @Test
+    void storesTheTrimmedNameAndPhoneItCompares() throws Exception {
+        mockMvc.perform(book("key-1", BODY
+                        .replace("Yaa Boateng", "  Yaa Boateng  ")
+                        .replace("0209988776", " 0209988776 ")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.guestName").value("Yaa Boateng"))
+                .andExpect(jsonPath("$.phone").value("0209988776"));
+    }
+
+    @Test
     void rejectsTheSameKeyWithDifferentDetails() throws Exception {
         mockMvc.perform(book("key-1", BODY))
                 .andExpect(status().isCreated());

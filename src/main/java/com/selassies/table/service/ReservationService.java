@@ -33,24 +33,21 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
-
 @Service
 public class ReservationService {
-
     private final ReservationRepository reservations;
     private final ReservationHistoryRepository histories;
     private final DiningTableRepository tables;
     private final IdempotencyKeyRepository idempotencyKeys;
     private final Clock clock;
-    
-    
+
     private final Duration seating;
-    
+
     private final Object reservationLock = new Object();
 
     public ReservationService(
         ReservationRepository reservations,
-        DiningTableRepository tables, 
+        DiningTableRepository tables,
         ReservationHistoryRepository histories,
         IdempotencyKeyRepository idempotencyKeys,
         Clock clock,
@@ -62,7 +59,13 @@ public class ReservationService {
         this.idempotencyKeys = idempotencyKeys;
         this.clock = clock;
         this.seating = seating;
-        
+
+        if (seating.isZero() || seating.isNegative()) {
+            throw new IllegalStateException(
+                "reservation.seating-duration must be a positive duration"
+            );
+        }
+
         // At the service construction level to get the seeded data and mark the event as recorded
         reservations
             .findAll()
@@ -70,11 +73,11 @@ public class ReservationService {
     }
 
     public List<ReservationResponse> list(LocalDate date) {
-        synchronized(reservationLock){
-            List<Reservation> found = date == null ? 
-            reservations.findAll() : 
-            reservations.findByDate(date);
-            
+        synchronized (reservationLock) {
+            List<Reservation> found = date == null
+                ? reservations.findAll()
+                : reservations.findByDate(date);
+
             return found
                 .stream()
                 .filter(reservation -> reservation.getStatus() != ReservationStatus.CANCELLED)
@@ -84,15 +87,13 @@ public class ReservationService {
     }
 
     public ReservationResponse get(Long id) {
-        synchronized(reservationLock){
-            return toResponse(find(id)); 
+        synchronized (reservationLock) {
+            return toResponse(find(id));
         }
     }
 
-    
     public ReservationResponse create(ReservationRequest request) {
         synchronized (reservationLock) {
-            
             Reservation saved = book(
                 new Reservation(
                     null,
@@ -115,16 +116,14 @@ public class ReservationService {
         String idempotencyKey,
         TableReservationRequest request
     ) {
-        
         synchronized (reservationLock) {
-            
             if (idempotencyKey.isBlank()) {
                 throw new BookingRuleException(
                     "Idempotency-Key",
                     "An idempotency key is required."
                 );
             }
-            
+
             ReservationRequest attempt = new ReservationRequest(
                 tableId,
                 request.date(),
@@ -133,11 +132,10 @@ public class ReservationService {
                 request.guestName().trim(),
                 request.phone().trim()
             );
-            
+
             Optional<IdempotencyRecord> existing = idempotencyKeys.findByKey(idempotencyKey);
-            
+
             if (existing.isPresent()) {
-                
                 if (!existing.get().attempt().equals(attempt)) {
                     throw new IdempotencyKeyReusedException(
                         "Idempotency key already used with different booking details"
@@ -161,8 +159,8 @@ public class ReservationService {
                     request.date(),
                     request.time(),
                     request.partySize(),
-                    request.guestName(),
-                    request.phone(),
+                    attempt.guestName(),
+                    attempt.phone(),
                     ReservationStatus.CONFIRMED
                 )
             );
@@ -188,8 +186,7 @@ public class ReservationService {
     }
 
     public ReservationResponse update(Long id, ReservationRequest request) {
-       synchronized(reservationLock){
-           
+        synchronized (reservationLock) {
             Reservation existing = find(id);
             DiningTable table = requireTable(request.tableId());
 
@@ -197,10 +194,9 @@ public class ReservationService {
             boolean tableChanged = !existing.getTableId().equals(request.tableId());
 
             if ((partyChanged || tableChanged) && table.getSeats() < request.partySize()) {
-            
                 throw new BookingRuleException(
-                "partySize",
-                "Party size exceeds the table's seating capacity."
+                    "partySize",
+                    "Party size exceeds the table's seating capacity."
                 );
             }
 
@@ -213,23 +209,23 @@ public class ReservationService {
                     request.time()
                 );
             }
-        
-            requireFreeSeating(request.tableId(), request.date(), request.time(),id);
-         
+
+            requireFreeSeating(request.tableId(), request.date(), request.time(), id);
+
             Reservation saved = reservations
                 .save(
-                new Reservation(
-                    id, 
-                    request.tableId(), 
-                    request.date(),
-                    request.time(), 
-                    request.partySize(), 
-                    request.guestName(), 
-                    request.phone(),
-                    ReservationStatus.CONFIRMED
-                )
-            );
-        
+                    new Reservation(
+                        id,
+                        request.tableId(),
+                        request.date(),
+                        request.time(),
+                        request.partySize(),
+                        request.guestName(),
+                        request.phone(),
+                        ReservationStatus.CONFIRMED
+                    )
+                );
+
             try {
                 record(ReservationEventType.UPDATED, saved);
             } catch (RuntimeException failure) {
@@ -237,44 +233,45 @@ public class ReservationService {
                 throw failure;
             }
 
-            return toResponse(saved);     
-       }
+            return toResponse(saved);
+        }
     }
 
     public void delete(Long id) {
-        synchronized(reservationLock){
+        synchronized (reservationLock) {
             Reservation reservation = find(id);
-        
+
             Reservation saved = reservations
                 .save(new Reservation(
-                    id, 
+                    id,
                     reservation.getTableId(),
                     reservation.getDate(),
-                    reservation.getTime(), 
-                    reservation.getPartySize(), 
-                    reservation.getGuestName(), 
-                    reservation.getPhone(), 
+                    reservation.getTime(),
+                    reservation.getPartySize(),
+                    reservation.getGuestName(),
+                    reservation.getPhone(),
                     ReservationStatus.CANCELLED
                 ));
-            
+
             try {
                 record(ReservationEventType.CANCELLED, saved);
             } catch (RuntimeException failure) {
                 reservations.save(reservation);
                 throw failure;
             }
-        } 
+        }
     }
-    
-    public List<ReservationEventResponse> history(Long id){
-       synchronized(reservationLock){
+
+    public List<ReservationEventResponse> history(Long id) {
+        synchronized (reservationLock) {
             List<ReservationEvent> history = histories.findByReservationId(id);
-        
-            if(history.isEmpty()){
+
+            if (history.isEmpty()) {
                 throw new NotFoundException("Reservation " + id + " not found");
             }
-        return toEventResponses(history);
-       }
+
+            return toEventResponses(history);
+        }
     }
 
     public List<TableResponse> availableTables(
@@ -294,8 +291,7 @@ public class ReservationService {
         return reservations
             .findById(id)
             .filter(reservation -> reservation.getStatus() != ReservationStatus.CANCELLED)
-            .orElseThrow(()-> new NotFoundException("Reservation " + id + " not found"));
-           
+            .orElseThrow(() -> new NotFoundException("Reservation " + id + " not found"));
     }
 
     private void requireNotInPast(
@@ -319,36 +315,33 @@ public class ReservationService {
         }
     }
 
-    private DiningTable requireTable(Long tableId) { 
-        return tables.
-            findById(tableId)
-            .orElseThrow(()-> new  NotFoundException("Table " + tableId + " not found"));
+    private DiningTable requireTable(Long tableId) {
+        return tables
+            .findById(tableId)
+            .orElseThrow(() -> new NotFoundException("Table " + tableId + " not found"));
     }
-    
-    
+
     private boolean isFree(
         Long tableId,
         LocalDate date,
         LocalTime time,
         Long excludingId
     ) {
-        LocalDateTime start = LocalDateTime.of(date,time);
+        LocalDateTime start = LocalDateTime.of(date, time);
         LocalDateTime end = start.plus(seating);
-        
+
         boolean willClash = reservations.findAll()
             .stream()
-            .filter(reservation -> {
-                return  reservation.getTableId().equals(tableId) && 
-                        !reservation.getId().equals(excludingId) &&
-                        reservation.getStatus() != ReservationStatus.CANCELLED;
-                        
-            }).anyMatch(reservation ->{
+            .filter(reservation -> reservation.getTableId().equals(tableId)
+                && !reservation.getId().equals(excludingId)
+                && reservation.getStatus() == ReservationStatus.CONFIRMED)
+            .anyMatch(reservation -> {
                 LocalDateTime otherStart = LocalDateTime.of(reservation.getDate(), reservation.getTime());
                 LocalDateTime otherEnd = otherStart.plus(seating);
-                
+
                 return start.isBefore(otherEnd) && otherStart.isBefore(end);
             });
-        
+
         return !willClash;
     }
 
@@ -364,9 +357,8 @@ public class ReservationService {
             );
         }
     }
-    
-   private Reservation book(Reservation candidate) {
-       
+
+    private Reservation book(Reservation candidate) {
         DiningTable table = requireTable(candidate.getTableId());
 
         if (table.getSeats() < candidate.getPartySize()) {
@@ -406,37 +398,41 @@ public class ReservationService {
         reservations.delete(saved.getId());
         histories.discard(saved.getId());
     }
-    
-    private void record(ReservationEventType type, Reservation snapshot){
-        ReservationEvent event = new ReservationEvent(type,Instant.now(),snapshot);      
-          
-        histories.append(snapshot.getId(),event);  
+
+    private void record(ReservationEventType type, Reservation snapshot) {
+        ReservationEvent event = new ReservationEvent(
+            type,
+            Instant.now(clock),
+            snapshot
+        );
+
+        histories.append(snapshot.getId(), event);
     }
 
     static ReservationResponse toResponse(Reservation reservation) {
         return new ReservationResponse(
-            reservation.getId(), 
-            reservation.getTableId(), 
-            reservation.getDate(), 
+            reservation.getId(),
+            reservation.getTableId(),
+            reservation.getDate(),
             reservation.getTime(),
-            reservation.getPartySize(), 
-            reservation.getGuestName(), 
+            reservation.getPartySize(),
+            reservation.getGuestName(),
             reservation.getPhone()
         );
     }
-    
+
     static ReservationDetailResponse toDetailResponse(Reservation reservation) {
         return new ReservationDetailResponse(
             reservation.getId(),
             reservation.getTableId(),
             reservation.getDate(),
             reservation.getTime(),
-            reservation.getPartySize(), 
+            reservation.getPartySize(),
             reservation.getGuestName(),
-            reservation.getPhone(), 
+            reservation.getPhone(),
             reservation.getStatus()
         );
-}
+    }
 
     static List<ReservationEventResponse> toEventResponses(List<ReservationEvent> events) {
         return events.stream()
@@ -446,5 +442,5 @@ public class ReservationService {
                 toDetailResponse(event.snapshot())
             ))
             .toList();
-}
+    }
 }
