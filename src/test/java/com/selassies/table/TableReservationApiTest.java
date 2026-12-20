@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -93,6 +94,41 @@ class TableReservationApiTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.guestName").value("Yaa Boateng"))
                 .andExpect(jsonPath("$.phone").value("0209988776"));
+    }
+
+    @Test
+    void aRetryAfterAnEditReturnsTheCurrentDetails() throws Exception {
+        mockMvc.perform(book("key-1", BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(3));
+
+        mockMvc.perform(put("/api/reservations/3")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tableId":4,"date":"2026-12-24","time":"19:30","partySize":3,
+                                 "guestName":"Yaa Mensah","phone":"0209988776"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(book("key-1", BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(3))
+                .andExpect(jsonPath("$.guestName").value("Yaa Mensah"));
+    }
+
+    @Test
+    void aNewKeyAfterCancellationCreatesANewReservation() throws Exception {
+        mockMvc.perform(book("key-1", BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(3));
+
+        mockMvc.perform(delete("/api/reservations/3"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(book("key-2", BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(4))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
     }
 
     @Test
@@ -280,8 +316,8 @@ class TableReservationApiTest {
             start.countDown();
 
             return List.of(
-                    first.get(),
-                    second.get()
+                    first.get(10, TimeUnit.SECONDS),
+                    second.get(10, TimeUnit.SECONDS)
             );
         } finally {
             pool.shutdown();
