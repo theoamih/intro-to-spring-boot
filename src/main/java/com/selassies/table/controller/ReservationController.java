@@ -1,5 +1,6 @@
 package com.selassies.table.controller;
 
+import com.selassies.table.controller.docs.ReservationApi;
 import com.selassies.table.dto.ReservationEventResponse;
 import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
@@ -16,7 +17,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/reservations")
-public class ReservationController {
+public class ReservationController implements ReservationApi {
 
     private final ReservationService service;
 

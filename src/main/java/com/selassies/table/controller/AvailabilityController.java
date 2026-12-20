@@ -1,5 +1,6 @@
 package com.selassies.table.controller;
 
+import com.selassies.table.controller.docs.AvailabilityApi;
 import com.selassies.table.dto.TableResponse;
 import com.selassies.table.service.ReservationService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -14,7 +15,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/availability")
-public class AvailabilityController {
+public class AvailabilityController implements AvailabilityApi {
 
     private final ReservationService service;
 

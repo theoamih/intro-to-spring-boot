@@ -1,5 +1,6 @@
 package com.selassies.table.controller;
 
+import com.selassies.table.controller.docs.TableApi;
 import com.selassies.table.dto.TableRequest;
 import com.selassies.table.dto.TableResponse;
 import com.selassies.table.service.TableService;
@@ -13,7 +14,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/tables")
-public class TableController {
+public class TableController implements TableApi {
 
     private final TableService service;
 

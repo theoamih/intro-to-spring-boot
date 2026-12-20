@@ -1,5 +1,6 @@
 package com.selassies.table.controller;
 
+import com.selassies.table.controller.docs.TableReservationApi;
 import java.net.URI;
 
 import org.springframework.http.HttpStatus;
@@ -22,7 +23,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/tables/{tableId}/reservations")
-public class TableReservationController {
+public class TableReservationController implements TableReservationApi {
     
     private final ReservationService service;
     
