@@ -8,8 +8,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -60,6 +62,30 @@ public class GlobalExceptionHandler {
             HttpStatus.UNPROCESSABLE_CONTENT,
             exception.getMessage(),
             Map.of()
+        );
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiError> missingParameter(MissingServletRequestParameterException exception) {
+        return build(
+            HttpStatus.BAD_REQUEST,
+            "Invalid request",
+            Map.of(
+                exception.getParameterName(),
+                "This parameter is required."
+            )
+        );
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException exception) {
+        return build(
+            HttpStatus.BAD_REQUEST,
+            "Invalid request",
+            Map.of(
+                exception.getName(),
+                "Invalid value '" + exception.getValue() + "'."
+            )
         );
     }
 
