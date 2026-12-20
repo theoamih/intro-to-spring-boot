@@ -20,6 +20,7 @@ import com.selassies.table.repository.DiningTableRepository;
 import com.selassies.table.repository.IdempotencyKeyRepository;
 import com.selassies.table.repository.ReservationHistoryRepository;
 import com.selassies.table.repository.ReservationRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -42,7 +43,7 @@ public class ReservationService {
     private final Clock clock;
     
     
-    private static  final Duration SEATING = Duration.ofHours(2);
+    private final Duration seating;
     
     private final Object reservationLock = new Object();
 
@@ -51,13 +52,15 @@ public class ReservationService {
         DiningTableRepository tables, 
         ReservationHistoryRepository histories,
         IdempotencyKeyRepository idempotencyKeys,
-        Clock clock
+        Clock clock,
+        @Value("${reservation.seating-duration}") Duration seating
     ) {
         this.reservations = reservations;
         this.tables = tables;
         this.histories = histories;
         this.idempotencyKeys = idempotencyKeys;
         this.clock = clock;
+        this.seating = seating;
         
         // At the service construction level to get the seeded data and mark the event as recorded
         reservations
@@ -290,7 +293,7 @@ public class ReservationService {
     
     private void requireFreeSeating(Long tableId,LocalDate date, LocalTime time, Long excludingId){
         LocalDateTime start = LocalDateTime.of(date,time);
-        LocalDateTime end = start.plus(SEATING);
+        LocalDateTime end = start.plus(seating);
         
         boolean willClash = reservations.findAll()
             .stream()
@@ -301,7 +304,7 @@ public class ReservationService {
                         
             }).anyMatch(reservation ->{
                 LocalDateTime otherStart = LocalDateTime.of(reservation.getDate(), reservation.getTime());
-                LocalDateTime otherEnd = otherStart.plus(SEATING);
+                LocalDateTime otherEnd = otherStart.plus(seating);
                 
                 return start.isBefore(otherEnd) && otherStart.isBefore(end);
             });
