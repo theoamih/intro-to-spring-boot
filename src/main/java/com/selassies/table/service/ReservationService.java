@@ -154,11 +154,6 @@ public class ReservationService {
                 );
             }
 
-            requireNotInPast(
-                request.date(),
-                request.time()
-            );
-
             Reservation saved = book(
                 new Reservation(
                     null,
@@ -201,6 +196,16 @@ public class ReservationService {
                 throw new BookingRuleException(
                 "partySize",
                 "Party size exceeds the table's seating capacity."
+                );
+            }
+
+            boolean seatingMoved = !existing.getDate().equals(request.date())
+                || !existing.getTime().equals(request.time());
+
+            if (seatingMoved) {
+                requireNotInPast(
+                    request.date(),
+                    request.time()
                 );
             }
         
@@ -354,6 +359,11 @@ public class ReservationService {
                 "Party size exceeds the table's seating capacity."
             );
         }
+
+        requireNotInPast(
+            candidate.getDate(),
+            candidate.getTime()
+        );
 
         requireFreeSeating(
             candidate.getTableId(),

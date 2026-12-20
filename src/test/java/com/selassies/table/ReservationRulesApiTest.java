@@ -128,6 +128,33 @@ class ReservationRulesApiTest {
     }
 
     @Test
+    void rejectsANewBookingInThePast() throws Exception {
+        mockMvc.perform(post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(4, "2026-11-30", "19:00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.date").value("Reservation date cannot be in the past."));
+    }
+
+    @Test
+    void rejectsReschedulingIntoThePastAndKeepsTheOriginal() throws Exception {
+        mockMvc.perform(post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(4, "2026-12-24", "19:00")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(3));
+
+        mockMvc.perform(put("/api/reservations/3")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(4, "2026-11-30", "19:00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.date").value("Reservation date cannot be in the past."));
+
+        mockMvc.perform(get("/api/reservations/3"))
+                .andExpect(jsonPath("$.date").value("2026-12-24"));
+    }
+
+    @Test
     void rejectsAPartyLargerThanTheTable() throws Exception {
         mockMvc.perform(post("/api/reservations")
                         .contentType(MediaType.APPLICATION_JSON)
