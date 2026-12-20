@@ -219,3 +219,19 @@ My additional improvement would be `GET /api/availability?date=2026-12-24&time=1
 | PUT on a cancelled ID | 404; booking stays cancelled. |
 | Failure while saving a booking, history or key | No partial booking or orphan key remains; retry can succeed. |
 | GET history and availability | Correct snapshots, released seating and available tables. |
+
+## Changes during implementation
+
+While building, I changed a few decisions from the design above. I kept the accepted design as it was and list the changes here, with the reason for each.
+
+**A RECORDED event for existing bookings.** The design only had CREATED, UPDATED and CANCELLED events. The two seeded reservations existed before history was kept, so they had no CREATED event, and updating one would have lost its original state. They now start with a RECORDED event, which keeps that state without claiming a creation time I do not know. This also means every reservation has at least one event, so the history endpoint returns 404 only for reservations that never existed.
+
+**The past-date rule applies only to the new endpoint.** The design applied it to new bookings and rescheduling on the existing endpoints too. Two of the existing tests book 24 December 2026 using the real clock, so applying the rule there would make them fail after that date, and the brief requires those tests to keep passing. The existing POST and PUT therefore only gained the overlap and capacity rules.
+
+**The seating length is configurable, but end times are not stored.** The two hours is read from `reservation.seating-duration` in `application.properties`. I did not store each booking's end time: it would have meant changing every place a reservation is created or copied, to protect against a change the brief does not mention. The consequence is that changing the seating length also changes how existing bookings are measured, which I list as a known limit.
+
+**Capacity is rechecked when the table changes too.** The design rechecked capacity when the party size changed. Moving a booking to a smaller table needs the same check, so an update is checked when either the party size or the table changes. An update that changes neither is not blocked, even if the table was made smaller after the booking.
+
+**Invalid query and path parameters use the error format.** The design extended the exception handler for missing headers and booking conflicts. The availability endpoint needed the same for a missing or invalid `date` or `time`, so I added handlers for those. They apply to every endpoint, so an invalid date or id on an existing endpoint now returns the same `ApiError` body with `fields`. The status is still 400.
+
+**No explicit undo after a failed write.** The design said a failed write must undo any partial booking, history and key changes. Instead, all checks run before anything is saved, and the key is saved last, so a key only exists once its booking does. With in-memory storage these saves cannot fail partway, so I did not add undo logic, and the test-plan row for a failure while saving is not tested. With a database, this would be handled by a transaction.
