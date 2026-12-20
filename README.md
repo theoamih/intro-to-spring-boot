@@ -36,8 +36,8 @@ curl http://localhost:8080/v3/api-docs.yaml -o openapi.yaml
 | DELETE | `/api/tables/{id}` | Remove a table | unchanged |
 | GET | `/api/reservations` | List reservations (optional `?date=YYYY-MM-DD`) | cancelled bookings are left out |
 | GET | `/api/reservations/{id}` | Fetch one reservation | 404 once it is cancelled, as before |
-| POST | `/api/reservations` | Make a reservation | can now return 409 (overlapping seating) and 400 (party larger than the table) |
-| PUT | `/api/reservations/{id}` | Change a reservation | same new 409 and 400 |
+| POST | `/api/reservations` | Make a reservation | can now return 409 (overlapping seating) and 400 (party larger than the table, or a date or time in the past) |
+| PUT | `/api/reservations/{id}` | Change a reservation | same new 409 and 400; the past-date check only applies when the booking is moved |
 | DELETE | `/api/reservations/{id}` | Cancel a reservation | still 204, but the booking is kept as CANCELLED instead of deleted |
 | GET | `/api/reservations/{id}/history` | Every change to a reservation, oldest first | **new** |
 | POST | `/api/tables/{tableId}/reservations` | Reserve a table, safe to retry with an `Idempotency-Key` header | **new** |
@@ -72,7 +72,7 @@ The server remembers each key with the original request and the reservation it c
 - the same key with the same details returns the original reservation with **200**, and nothing new is created
 - the same key with different details is rejected with **422**
 
-The key is only saved after a booking succeeds, so a request that was rejected (for example with 409) can be retried and is checked again from the start. I compare against the original request rather than the current reservation, so a booking that was later edited still replays correctly. Names and phones are trimmed and times are compared as times, so `19:30` and `19:30:00` count as the same request.
+The key is only saved after a booking succeeds, so a request that was rejected (for example with 409) can be retried and is checked again from the start. I compare against the original request rather than the current reservation, so a booking that was later edited still replays correctly. Names and phones are trimmed before they are compared and saved, and times are compared as times, so `19:30` and `19:30:00` count as the same request.
 
 I put this on a new endpoint because the key has to be required. Requiring it on the existing POST would break the booking app, which does not send one.
 
@@ -93,7 +93,7 @@ Checking that a table is free and then saving the booking are two steps. Without
 
 ### History
 
-Cancelling marks a reservation as CANCELLED instead of deleting it, and every create, update and cancel is recorded as an event with a snapshot of the reservation at that moment. Reservations cannot be changed after they are created, so a snapshot can never be altered later. Bookings that existed before history was kept start with a RECORDED event, so updating them does not lose their original state.
+Cancelling marks a reservation as CANCELLED instead of deleting it, and every create, update and cancel is recorded as an event with a snapshot of the reservation at that moment. Each `Reservation` object is immutable: an update saves a new object, so an earlier snapshot can never be altered. Bookings that existed before history was kept start with a RECORDED event, so updating them does not lose their original state.
 
 ### How the waitlist fits in
 
@@ -110,18 +110,20 @@ The owner plans a waitlist. I do not think adding it would mean redesigning this
 
 ## Tests
 
-There are 48 tests. The 13 tests I was given still pass unchanged. I added four test classes, one per part of the work:
+There are 61 tests. The 13 tests I was given still pass unchanged. I added five test classes, one per part of the work:
 
-- `ReservationRulesApiTest` (11): overlap on the existing POST and PUT, back-to-back and cross-midnight seatings, party size, and cancellation
+- `ReservationRulesApiTest` (13): overlap on the existing POST and PUT, back-to-back and cross-midnight seatings, party size, bookings and reschedules in the past, and cancellation
 - `ReservationHistoryApiTest` (4): the order and snapshots of events, RECORDED for seeded bookings, and that a rejected update adds no event
-- `TableReservationApiTest` (15): the keyed endpoint, including **a retry with the same key returning the same reservation without creating a duplicate**, 422, missing and blank keys, past dates, a retry after cancellation, and two requests sent at the same moment
+- `TableReservationApiTest` (22): the keyed endpoint, including **a retry with the same key returning the same reservation without creating a duplicate**, a retry after the booking was edited, 422, missing and blank keys, invalid and unreadable request bodies, past dates, trimmed names and phones, a retry and a new key after cancellation, and two requests sent at the same moment
 - `AvailabilityApiTest` (5): free tables, a booked table disappearing for the whole seating, and invalid parameters
+- `ReservationAtomicityApiTest` (4): a failure while saving a booking's history or idempotency key, or an update's or cancellation's history, leaves nothing half-written; the repositories are spies made to fail on purpose
 
 What is not covered:
 
 - The two concurrency tests send requests at the same moment, but they cannot force the threads to interleave in the worst possible order, so they show the outcome under concurrent requests rather than proving every ordering.
 - Nothing tests a restart, because the data is in memory and is lost by design.
-- Changing the seating length in `application.properties` is not tested.
+- Changing the seating length in `application.properties` is not tested, and neither is the startup check that it is positive.
+- The failure tests break the history and idempotency key saves, not the save of the reservation itself.
 - All tests go through HTTP; there are no unit tests for the service on its own.
 - The OpenAPI spec is checked by hand, not by a test.
 
@@ -135,3 +137,4 @@ I built this within the scope of the brief: the application keeps its data in me
 - **Changing the seating length affects existing bookings.** End times are not stored, so a booking is always measured with the current length from `application.properties`.
 - **Idempotency keys are never removed.** In a long-running system they would need an expiry, for example once the reservation's date has passed.
 - **History is not protected.** It shows guests' names and phone numbers to anyone who can call the API. Since the brief does not cover access control, I left it out; a real deployment would restrict who can read it.
+- **Table changes do not check reservations.** Deleting a table, or making it smaller, does not look at its existing reservations, and table changes do not use the reservation lock, so a confirmed booking can be left pointing at a table that no longer exists or no longer fits it. This comes from the starter project's table endpoints, which I kept as they were. A real system should refuse those changes while confirmed bookings exist.
