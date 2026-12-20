@@ -7,17 +7,19 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Repository;
 
+import com.selassies.table.model.IdempotencyRecord;
+
 @Repository
 public class IdempotencyKeyRepository {
     
-    private final Map<String, Long> keys = new ConcurrentHashMap<>();
+    private final Map<String, IdempotencyRecord> keys = new ConcurrentHashMap<>();
     
-    public void save(String key, Long reservationId){
-        keys.put(key, reservationId);
+    public void save(String key, IdempotencyRecord record){
+        keys.put(key, record);
     
     }
     
-    public Optional<Long> findReservationId(String key){
+    public Optional<IdempotencyRecord> findByKey(String key){
         return Optional.ofNullable(keys.get(key));
     }
     

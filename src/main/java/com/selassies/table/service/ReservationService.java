@@ -8,8 +8,10 @@ import com.selassies.table.dto.TableReservationRequest;
 import com.selassies.table.exception.NotFoundException;
 import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
+import com.selassies.table.exception.IdempotencyKeyReusedException;
 import com.selassies.table.model.BookingResult;
 import com.selassies.table.model.DiningTable;
+import com.selassies.table.model.IdempotencyRecord;
 import com.selassies.table.model.Reservation;
 import com.selassies.table.model.ReservationEvent;
 import com.selassies.table.model.ReservationEventType;
@@ -115,12 +117,27 @@ public class ReservationService {
                 );
             }
             
-            Optional<Long> existingId = idempotencyKeys.findReservationId(idempotencyKey);
+            ReservationRequest attempt = new ReservationRequest(
+                tableId,
+                request.date(),
+                request.time(),
+                request.partySize(),
+                request.guestName().trim(),
+                request.phone().trim()
+            );
             
-            if (existingId.isPresent()) {
+            Optional<IdempotencyRecord> existing = idempotencyKeys.findByKey(idempotencyKey);
+            
+            if (existing.isPresent()) {
                 
+                if (!existing.get().attempt().equals(attempt)) {
+                    throw new IdempotencyKeyReusedException(
+                        "Idempotency key already used with different booking details"
+                    );
+                }
+
                 Reservation original = reservations
-                    .findById(existingId.get())
+                    .findById(existing.get().reservationId())
                     .orElseThrow();
 
                 return new BookingResult(
@@ -128,7 +145,7 @@ public class ReservationService {
                     true
                 );
             }
-            
+
             Reservation saved = book(
                 new Reservation(
                     null,
@@ -142,7 +159,13 @@ public class ReservationService {
                 )
             );
 
-            idempotencyKeys.save(idempotencyKey,saved.getId());
+            idempotencyKeys.save(
+                idempotencyKey,
+                new IdempotencyRecord(
+                    attempt,
+                    saved.getId()
+                )
+            );
 
             return new BookingResult(
                 toDetailResponse(saved),
@@ -279,8 +302,7 @@ public class ReservationService {
 
         Reservation saved = reservations.save(candidate);
 
-        record(ReservationEventType.CREATED,saved
-);
+        record(ReservationEventType.CREATED,saved);
 
         return saved;
     }

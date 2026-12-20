@@ -2,6 +2,7 @@ package com.selassies.table.web;
 
 import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
+import com.selassies.table.exception.IdempotencyKeyReusedException;
 import com.selassies.table.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +51,15 @@ public class GlobalExceptionHandler {
                 exception.getHeaderName(),
                 "An idempotency key is required."
             )
+        );
+    }
+    
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ApiError> keyReused(IdempotencyKeyReusedException exception) {
+        return build(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            exception.getMessage(),
+            Map.of()
         );
     }
 
