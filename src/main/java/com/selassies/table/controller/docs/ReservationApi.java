@@ -5,6 +5,7 @@ import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
 import com.selassies.table.web.GlobalExceptionHandler.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -84,6 +85,11 @@ public interface ReservationApi {
         @ApiResponse(
             responseCode = "201",
             description = "Reservation created; the Location header points to it",
+            headers = @Header(
+                name = "Location",
+                description = "URL of the new reservation, /api/reservations/{id}",
+                schema = @Schema(type = "string", format = "uri")
+            ),
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ReservationResponse.class))
         ),
         @ApiResponse(

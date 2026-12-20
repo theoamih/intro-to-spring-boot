@@ -236,6 +236,13 @@ paths:
       responses:
         "201":
           description: Table created; the Location header points to it
+          headers:
+            Location:
+              description: "URL of the new table, /api/tables/{id}"
+              style: simple
+              schema:
+                type: string
+                format: uri
           content:
             application/json:
               schema:
@@ -276,6 +283,13 @@ paths:
       responses:
         "201":
           description: "Reservation created; the Location header points to /api/reservations/{id}"
+          headers:
+            Location:
+              description: "URL of the new reservation, /api/reservations/{id}"
+              style: simple
+              schema:
+                type: string
+                format: uri
           content:
             application/json:
               schema:
@@ -284,6 +298,13 @@ paths:
           description: Retry of an earlier successful request with the same key and
             details; the original reservation is returned with its current status
             and nothing new is created
+          headers:
+            Location:
+              description: "URL of the original reservation, /api/reservations/{id}"
+              style: simple
+              schema:
+                type: string
+                format: uri
           content:
             application/json:
               schema:
@@ -357,6 +378,13 @@ paths:
       responses:
         "201":
           description: Reservation created; the Location header points to it
+          headers:
+            Location:
+              description: "URL of the new reservation, /api/reservations/{id}"
+              style: simple
+              schema:
+                type: string
+                format: uri
           content:
             application/json:
               schema:
@@ -572,6 +600,7 @@ components:
       required:
       - date
       - guestName
+      - partySize
       - phone
       - time
     ReservationDetailResponse:

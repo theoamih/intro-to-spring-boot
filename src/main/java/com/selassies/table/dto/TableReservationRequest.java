@@ -11,7 +11,7 @@ import jakarta.validation.constraints.NotNull;
 public record TableReservationRequest(
     @NotNull LocalDate date,
     @NotNull @Schema(type = "string", example = "19:30") LocalTime time,
-    @Min(1) int partySize,
+    @NotNull @Min(1) Integer partySize,
     @NotBlank String guestName,
     @NotBlank String phone
 ) {}

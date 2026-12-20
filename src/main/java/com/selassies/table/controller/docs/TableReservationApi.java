@@ -4,6 +4,7 @@ import com.selassies.table.dto.ReservationDetailResponse;
 import com.selassies.table.dto.TableReservationRequest;
 import com.selassies.table.web.GlobalExceptionHandler.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -28,11 +29,21 @@ public interface TableReservationApi {
         @ApiResponse(
             responseCode = "201",
             description = "Reservation created; the Location header points to /api/reservations/{id}",
+            headers = @Header(
+                name = "Location",
+                description = "URL of the new reservation, /api/reservations/{id}",
+                schema = @Schema(type = "string", format = "uri")
+            ),
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ReservationDetailResponse.class))
         ),
         @ApiResponse(
             responseCode = "200",
             description = "Retry of an earlier successful request with the same key and details; the original reservation is returned with its current status and nothing new is created",
+            headers = @Header(
+                name = "Location",
+                description = "URL of the original reservation, /api/reservations/{id}",
+                schema = @Schema(type = "string", format = "uri")
+            ),
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ReservationDetailResponse.class))
         ),
         @ApiResponse(
