@@ -22,6 +22,7 @@ import com.selassies.table.repository.ReservationHistoryRepository;
 import com.selassies.table.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,6 +39,7 @@ public class ReservationService {
     private final ReservationHistoryRepository histories;
     private final DiningTableRepository tables;
     private final IdempotencyKeyRepository idempotencyKeys;
+    private final Clock clock;
     
     
     private static  final Duration SEATING = Duration.ofHours(2);
@@ -48,12 +50,14 @@ public class ReservationService {
         ReservationRepository reservations,
         DiningTableRepository tables, 
         ReservationHistoryRepository histories,
-        IdempotencyKeyRepository idempotencyKeys
+        IdempotencyKeyRepository idempotencyKeys,
+        Clock clock
     ) {
         this.reservations = reservations;
         this.tables = tables;
         this.histories = histories;
         this.idempotencyKeys = idempotencyKeys;
+        this.clock = clock;
         
         // At the service construction level to get the seeded data and mark the event as recorded
         reservations
@@ -145,6 +149,11 @@ public class ReservationService {
                     true
                 );
             }
+
+            requireNotInPast(
+                request.date(),
+                request.time()
+            );
 
             Reservation saved = book(
                 new Reservation(
@@ -249,6 +258,27 @@ public class ReservationService {
             .filter(reservation -> reservation.getStatus() != ReservationStatus.CANCELLED)
             .orElseThrow(()-> new NotFoundException("Reservation " + id + " not found"));
            
+    }
+
+    private void requireNotInPast(
+        LocalDate date,
+        LocalTime time
+    ) {
+        LocalDate today = LocalDate.now(clock);
+
+        if (date.isBefore(today)) {
+            throw new BookingRuleException(
+                "date",
+                "Reservation date cannot be in the past."
+            );
+        }
+
+        if (date.equals(today) && time.isBefore(LocalTime.now(clock))) {
+            throw new BookingRuleException(
+                "time",
+                "Reservation time cannot be in the past."
+            );
+        }
     }
 
     private DiningTable requireTable(Long tableId) { 
