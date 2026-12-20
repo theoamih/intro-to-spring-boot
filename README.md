@@ -110,13 +110,13 @@ The owner plans a waitlist. I do not think adding it would mean redesigning this
 
 ## Tests
 
-There are 61 tests. The 13 tests I was given still pass unchanged. I added five test classes, one per part of the work:
+There are 64 tests. The 13 tests I was given still pass unchanged. I added five test classes, one per part of the work:
 
 - `ReservationRulesApiTest` (13): overlap on the existing POST and PUT, back-to-back and cross-midnight seatings, party size, bookings and reschedules in the past, and cancellation
 - `ReservationHistoryApiTest` (4): the order and snapshots of events, RECORDED for seeded bookings, and that a rejected update adds no event
 - `TableReservationApiTest` (22): the keyed endpoint, including **a retry with the same key returning the same reservation without creating a duplicate**, a retry after the booking was edited, 422, missing and blank keys, invalid and unreadable request bodies, past dates, trimmed names and phones, a retry and a new key after cancellation, and two requests sent at the same moment
-- `AvailabilityApiTest` (5): free tables, a booked table disappearing for the whole seating, and invalid parameters
-- `ReservationAtomicityApiTest` (4): a failure while saving a booking's history or idempotency key, or an update's or cancellation's history, leaves nothing half-written; the repositories are spies made to fail on purpose
+- `AvailabilityApiTest` (6): free tables, a booked table disappearing for the whole seating, a seating in the past, and invalid parameters
+- `ReservationAtomicityApiTest` (6): a failure while saving a booking's history or idempotency key, or an update's or cancellation's history, leaves nothing half-written, including when the failing save has already written its entry; the repositories are spies made to fail on purpose
 
 What is not covered:
 

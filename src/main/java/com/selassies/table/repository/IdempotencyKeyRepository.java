@@ -22,5 +22,10 @@ public class IdempotencyKeyRepository {
     public Optional<IdempotencyRecord> findByKey(String key){
         return Optional.ofNullable(keys.get(key));
     }
+
+    // Only used to undo a booking that could not be completed.
+    public void delete(String key) {
+        keys.remove(key);
+    }
     
 }

@@ -86,6 +86,15 @@ class AvailabilityApiTest {
     }
 
     @Test
+    void rejectsASeatingInThePast() throws Exception {
+        mockMvc.perform(get("/api/availability")
+                        .param("date", "2026-11-30")
+                        .param("time", "19:30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.date").value("Reservation date cannot be in the past."));
+    }
+
+    @Test
     void rejectsValuesThatAreNotADateOrTime() throws Exception {
         mockMvc.perform(get("/api/availability")
                         .param("date", "abc")

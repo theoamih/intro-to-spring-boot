@@ -94,7 +94,7 @@ public interface ReservationApi {
         ),
         @ApiResponse(
             responseCode = "400",
-            description = "Invalid request body, or the party is larger than the table's seats",
+            description = "Invalid request body, the party is larger than the table's seats, or the date or time is in the past",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
         ),
         @ApiResponse(
@@ -119,7 +119,7 @@ public interface ReservationApi {
         ),
         @ApiResponse(
             responseCode = "400",
-            description = "Invalid request body, or the new party size or table no longer fits",
+            description = "Invalid request body, the new party size or table no longer fits, or the booking is moved to a date or time in the past",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
         ),
         @ApiResponse(

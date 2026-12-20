@@ -29,4 +29,18 @@ public class ReservationHistoryRepository{
     public void discard(Long reservationId) {
         history.remove(reservationId);
     }
+
+    // Only used to undo a change that could not be completed: removes any events
+    // recorded after the first `size` events of this reservation.
+    public void truncate(Long reservationId, int size) {
+        List<ReservationEvent> events = history.get(reservationId);
+
+        if (events == null) {
+            return;
+        }
+
+        while (events.size() > size) {
+            events.remove(events.size() - 1);
+        }
+    }
 }

@@ -28,7 +28,7 @@ public interface AvailabilityApi {
         ),
         @ApiResponse(
             responseCode = "400",
-            description = "date or time is missing, or not a valid ISO date (YYYY-MM-DD) or time (HH:mm)",
+            description = "date or time is missing, is not a valid ISO date (YYYY-MM-DD) or time (HH:mm), or is in the past",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
         )
     })

@@ -174,6 +174,7 @@ public class ReservationService {
                     )
                 );
             } catch (RuntimeException failure) {
+                idempotencyKeys.delete(idempotencyKey);
                 undoBooking(saved);
                 throw failure;
             }
@@ -226,10 +227,13 @@ public class ReservationService {
                     )
                 );
 
+            int eventsBefore = histories.findByReservationId(id).size();
+
             try {
                 record(ReservationEventType.UPDATED, saved);
             } catch (RuntimeException failure) {
                 reservations.save(existing);
+                histories.truncate(id, eventsBefore);
                 throw failure;
             }
 
@@ -253,10 +257,13 @@ public class ReservationService {
                     ReservationStatus.CANCELLED
                 ));
 
+            int eventsBefore = histories.findByReservationId(id).size();
+
             try {
                 record(ReservationEventType.CANCELLED, saved);
             } catch (RuntimeException failure) {
                 reservations.save(reservation);
+                histories.truncate(id, eventsBefore);
                 throw failure;
             }
         }
@@ -279,6 +286,11 @@ public class ReservationService {
         LocalTime time
     ) {
         synchronized (reservationLock) {
+            requireNotInPast(
+                date,
+                time
+            );
+
             return tables.findAll()
                 .stream()
                 .filter(table -> isFree(table.getId(), date, time, null))
