@@ -86,6 +86,11 @@ public interface TableApi {
             responseCode = "404",
             description = "No table with this id",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
+        ),
+        @ApiResponse(
+            responseCode = "409",
+            description = "The table would be too small for an upcoming confirmed reservation",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
         )
     })
     TableResponse update(Long id, TableRequest request);
@@ -104,6 +109,11 @@ public interface TableApi {
         @ApiResponse(
             responseCode = "404",
             description = "No table with this id",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
+        ),
+        @ApiResponse(
+            responseCode = "409",
+            description = "The table has upcoming confirmed reservations",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
         )
     })

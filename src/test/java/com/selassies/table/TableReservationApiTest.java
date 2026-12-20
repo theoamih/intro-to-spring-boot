@@ -180,6 +180,20 @@ class TableReservationApiTest {
     }
 
     @Test
+    void rejectsAnIdempotencyKeyThatIsTooLong() throws Exception {
+        mockMvc.perform(book("k".repeat(101), BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['Idempotency-Key']").value("An idempotency key can be at most 100 characters."));
+    }
+
+    @Test
+    void rejectsAPhoneThatIsNotANumber() throws Exception {
+        mockMvc.perform(book("key-1", BODY.replace("0209988776", "call me")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.phone").exists());
+    }
+
+    @Test
     void returns404ForAnUnknownTable() throws Exception {
         mockMvc.perform(post("/api/tables/99/reservations")
                         .header("Idempotency-Key", "key-1")

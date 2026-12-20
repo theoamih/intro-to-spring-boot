@@ -25,6 +25,11 @@ The API description is at `http://localhost:8080/swagger-ui.html`. To regenerate
 curl http://localhost:8080/v3/api-docs.yaml -o openapi.yaml
 ```
 
+Two settings in `src/main/resources/application.properties` describe the restaurant:
+
+- `reservation.seating-duration=PT2H`: how long a booking holds its table
+- `reservation.time-zone=Africa/Accra`: the time zone used to decide whether a date or time is in the past
+
 ## Endpoints
 
 | Method | Path | What it does | Status |
@@ -32,14 +37,14 @@ curl http://localhost:8080/v3/api-docs.yaml -o openapi.yaml
 | GET | `/api/tables` | List the tables | unchanged |
 | GET | `/api/tables/{id}` | Fetch one table | unchanged |
 | POST | `/api/tables` | Add a table | unchanged |
-| PUT | `/api/tables/{id}` | Change a table | unchanged |
-| DELETE | `/api/tables/{id}` | Remove a table | unchanged |
+| PUT | `/api/tables/{id}` | Change a table | can now return 409 when an upcoming confirmed booking would no longer fit |
+| DELETE | `/api/tables/{id}` | Remove a table | can now return 409 while the table has upcoming confirmed bookings |
 | GET | `/api/reservations` | List reservations (optional `?date=YYYY-MM-DD`) | cancelled bookings are left out |
 | GET | `/api/reservations/{id}` | Fetch one reservation | 404 once it is cancelled, as before |
 | POST | `/api/reservations` | Make a reservation | can now return 409 (overlapping seating) and 400 (party larger than the table, or a date or time in the past) |
 | PUT | `/api/reservations/{id}` | Change a reservation | same new 409 and 400; the past-date check only applies when the booking is moved |
 | DELETE | `/api/reservations/{id}` | Cancel a reservation | still 204, but the booking is kept as CANCELLED instead of deleted |
-| GET | `/api/reservations/{id}/history` | Every change to a reservation, oldest first | **new** |
+| GET | `/api/reservations/{id}/history` | Every change to a reservation, oldest first, with phone numbers masked | **new** |
 | POST | `/api/tables/{tableId}/reservations` | Reserve a table, safe to retry with an `Idempotency-Key` header | **new** |
 | GET | `/api/availability?date=&time=` | Tables free for a whole seating at that time | **new** (my improvement) |
 
@@ -110,11 +115,12 @@ The owner plans a waitlist. I do not think adding it would mean redesigning this
 
 ## Tests
 
-There are 64 tests. The 13 tests I was given still pass unchanged. I added five test classes, one per part of the work:
+There are 69 tests. The 13 tests I was given still pass unchanged. I added six test classes, one per part of the work:
 
-- `ReservationRulesApiTest` (13): overlap on the existing POST and PUT, back-to-back and cross-midnight seatings, party size, bookings and reschedules in the past, and cancellation
-- `ReservationHistoryApiTest` (4): the order and snapshots of events, RECORDED for seeded bookings, and that a rejected update adds no event
-- `TableReservationApiTest` (22): the keyed endpoint, including **a retry with the same key returning the same reservation without creating a duplicate**, a retry after the booking was edited, 422, missing and blank keys, invalid and unreadable request bodies, past dates, trimmed names and phones, a retry and a new key after cancellation, and two requests sent at the same moment
+- `ReservationRulesApiTest` (12): overlap on the existing POST and PUT, back-to-back and cross-midnight seatings, party size, bookings and reschedules in the past, and cancellation
+- `ReservationHistoryApiTest` (4): the order and snapshots of events, masked phone numbers, RECORDED for seeded bookings, and that a rejected update adds no event
+- `TableRulesApiTest` (4): deleting or shrinking a table while it has upcoming confirmed bookings
+- `TableReservationApiTest` (24): the keyed endpoint, including **a retry with the same key returning the same reservation without creating a duplicate**, a retry after the booking was edited, 422, missing, blank and overly long keys, phones that are not numbers, invalid and unreadable request bodies, past dates, trimmed names and phones, a retry and a new key after cancellation, and two requests sent at the same moment
 - `AvailabilityApiTest` (6): free tables, a booked table disappearing for the whole seating, a seating in the past, and invalid parameters
 - `ReservationAtomicityApiTest` (6): a failure while saving a booking's history or idempotency key, or an update's or cancellation's history, leaves nothing half-written, including when the failing save has already written its entry; the repositories are spies made to fail on purpose
 
@@ -136,5 +142,4 @@ I built this within the scope of the brief: the application keeps its data in me
 - **The existing POST cannot recognise its own retry.** It has no key, so a retry from the current booking app now gets 409 instead of creating a duplicate. That is safer than before, but the app is told its table is taken. Clients should move to the keyed endpoint.
 - **Changing the seating length affects existing bookings.** End times are not stored, so a booking is always measured with the current length from `application.properties`.
 - **Idempotency keys are never removed.** In a long-running system they would need an expiry, for example once the reservation's date has passed.
-- **History is not protected.** It shows guests' names and phone numbers to anyone who can call the API. Since the brief does not cover access control, I left it out; a real deployment would restrict who can read it.
-- **Table changes do not check reservations.** Deleting a table, or making it smaller, does not look at its existing reservations, and table changes do not use the reservation lock, so a confirmed booking can be left pointing at a table that no longer exists or no longer fits it. This comes from the starter project's table endpoints, which I kept as they were. A real system should refuse those changes while confirmed bookings exist.
+- **History is not protected.** It shows guests' names, and their phone numbers with all but the last four digits hidden, to anyone who can call the API. Since the brief does not cover access control, I left it out; a real deployment would restrict who can read it.

@@ -176,23 +176,6 @@ class ReservationRulesApiTest {
     }
 
     @Test
-    void allowsANameChangeAfterTheTableWasMadeSmaller() throws Exception {
-        mockMvc.perform(put("/api/tables/2")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"label\":\"T2\",\"seats\":2,\"area\":\"Main floor\"}"))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(put("/api/reservations/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"tableId":2,"date":"2026-12-12","time":"19:00","partySize":4,
-                                 "guestName":"Ama O.","phone":"0244000111"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.guestName").value("Ama O."));
-    }
-
-    @Test
     void cancellingHidesTheReservationFromTheExistingEndpoints() throws Exception {
         mockMvc.perform(delete("/api/reservations/1"))
                 .andExpect(status().isNoContent());

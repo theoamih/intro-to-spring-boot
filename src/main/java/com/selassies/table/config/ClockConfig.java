@@ -1,5 +1,6 @@
 package com.selassies.table.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -10,9 +11,9 @@ import java.time.ZoneId;
 public class ClockConfig {
 
     @Bean
-    public Clock clock() {
+    public Clock clock(@Value("${reservation.time-zone}") String timeZone) {
         return Clock.system(
-            ZoneId.of("Africa/Accra")
+            ZoneId.of(timeZone)
         );
     }
 }

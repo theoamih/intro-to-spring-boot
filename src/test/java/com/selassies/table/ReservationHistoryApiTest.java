@@ -61,6 +61,8 @@ class ReservationHistoryApiTest {
                 .andExpect(jsonPath("$[1].reservation.guestName").value("Yaa Mensah"))
                 .andExpect(jsonPath("$[2].event").value("CANCELLED"))
                 .andExpect(jsonPath("$[2].reservation.status").value("CANCELLED"))
+                .andExpect(jsonPath("$[0].reservation.phone").value("******8776"))
+                // The fixed time comes from TestClockConfig.
                 .andExpect(jsonPath("$[0].timestamp").value("2026-12-01T10:00:00Z"));
     }
 

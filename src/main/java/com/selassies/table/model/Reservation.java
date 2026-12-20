@@ -14,12 +14,12 @@ public class Reservation {
     private final ReservationStatus status;
 
     public Reservation(
-        Long id, 
-        Long tableId, 
-        LocalDate date, 
-        LocalTime time,               
-        int partySize, 
-        String guestName, 
+        Long id,
+        Long tableId,
+        LocalDate date,
+        LocalTime time,
+        int partySize,
+        String guestName,
         String phone,
         ReservationStatus status
     ) {
@@ -33,35 +33,35 @@ public class Reservation {
         this.status = status;
     }
 
-    public Long getId() { 
-        return id; 
+    public Long getId() {
+        return id;
     }
-    
+
     public Long getTableId() {
-        return tableId; 
+        return tableId;
     }
-    
+
     public LocalDate getDate() {
-        return date; 
+        return date;
     }
-    
+
     public LocalTime getTime() {
-        return time; 
+        return time;
     }
-    
+
     public int getPartySize() {
-         return partySize; 
+        return partySize;
     }
-    
+
     public String getGuestName() {
-        return guestName; 
+        return guestName;
     }
-    
+
     public String getPhone() {
-        return phone; 
+        return phone;
     }
-    
-    public ReservationStatus getStatus(){
+
+    public ReservationStatus getStatus() {
         return status;
     }
 }

@@ -18,7 +18,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/reservations")
 public class ReservationController implements ReservationApi {
-
     private final ReservationService service;
 
     public ReservationController(ReservationService service) { this.service = service; }
@@ -27,27 +26,26 @@ public class ReservationController implements ReservationApi {
     public List<ReservationResponse> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
         ) {
-            
         return service.list(date);
     }
 
     @GetMapping("/{id}")
-    public ReservationResponse get(@PathVariable Long id) { 
-        return service.get(id); 
+    public ReservationResponse get(@PathVariable Long id) {
+        return service.get(id);
     }
-    
+
     @GetMapping("/{id}/history")
-    public List<ReservationEventResponse> history(@PathVariable Long id){
+    public List<ReservationEventResponse> history(@PathVariable Long id) {
         return service.history(id);
     }
 
     @PostMapping
     public ResponseEntity<ReservationResponse> create(@Valid @RequestBody ReservationRequest request) {
         ReservationResponse created = service.create(request);
-        
+
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(created.id()).toUri();
-                
+
         return ResponseEntity.created(location).body(created);
     }
 
@@ -59,7 +57,7 @@ public class ReservationController implements ReservationApi {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
-        
+
         return ResponseEntity.noContent().build();
     }
 }

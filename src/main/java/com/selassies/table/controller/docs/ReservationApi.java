@@ -61,7 +61,7 @@ public interface ReservationApi {
     @ApiResponses({
         @ApiResponse(
             responseCode = "200",
-            description = "Every recorded event for the reservation, oldest first, each with a snapshot of the reservation at that moment",
+            description = "Every recorded event for the reservation, oldest first, each with a snapshot of the reservation at that moment; phone numbers show only their last four digits",
             content = @Content(
                 mediaType = "application/json",
                 array = @ArraySchema(schema = @Schema(implementation = ReservationEventResponse.class))

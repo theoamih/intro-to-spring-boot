@@ -75,6 +75,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "409":
+          description: The table would be too small for an upcoming confirmed reservation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
     delete:
       tags:
       - table-controller
@@ -98,6 +104,12 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "404":
           description: No table with this id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: The table has upcoming confirmed reservations
           content:
             application/json:
               schema:
@@ -424,7 +436,8 @@ paths:
       responses:
         "200":
           description: "Every recorded event for the reservation, oldest first, each\
-            \ with a snapshot of the reservation at that moment"
+            \ with a snapshot of the reservation at that moment; phone numbers show\
+            \ only their last four digits"
           content:
             application/json:
               schema:
@@ -597,6 +610,7 @@ components:
         phone:
           type: string
           minLength: 1
+          pattern: "\\s*\\+?[0-9]{7,15}\\s*"
       required:
       - date
       - guestName

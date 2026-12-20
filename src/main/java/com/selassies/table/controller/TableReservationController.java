@@ -15,35 +15,34 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import com.selassies.table.dto.ReservationDetailResponse;
 import com.selassies.table.dto.TableReservationRequest;
-import com.selassies.table.model.BookingResult;
+import com.selassies.table.service.BookingResult;
 import com.selassies.table.service.ReservationService;
-
 
 import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/tables/{tableId}/reservations")
 public class TableReservationController implements TableReservationApi {
-    
     private final ReservationService service;
-    
-    TableReservationController(ReservationService service){
+
+    public TableReservationController(ReservationService service) {
         this.service = service;
     }
-    
+
     @PostMapping
     public ResponseEntity<ReservationDetailResponse> create(
         @PathVariable Long tableId,
         @RequestHeader("Idempotency-Key") String idempotencyKey,
-        @Valid @RequestBody TableReservationRequest request    
-    ){
-        
+        @Valid @RequestBody TableReservationRequest request
+    ) {
         BookingResult result = service.createForTable(
             tableId,
             idempotencyKey,
             request
         );
 
+        // Built from the context path, not from this request: this URL is nested under the table,
+        // but the reservation itself lives at /api/reservations/{id}.
         URI location = ServletUriComponentsBuilder
             .fromCurrentContextPath()
             .path("/api/reservations/{id}")

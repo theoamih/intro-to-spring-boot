@@ -13,8 +13,15 @@ import java.util.List;
 public class TableService {
 
     private final DiningTableRepository tables;
+    private final ReservationService reservations;
 
-    public TableService(DiningTableRepository tables) { this.tables = tables; }
+    public TableService(
+        DiningTableRepository tables,
+        ReservationService reservations
+    ) {
+        this.tables = tables;
+        this.reservations = reservations;
+    }
 
     public List<TableResponse> list() { return tables.findAll().stream().map(TableService::toResponse).toList(); }
 
@@ -26,12 +33,12 @@ public class TableService {
 
     public TableResponse update(Long id, TableRequest request) {
         find(id);
-        return toResponse(tables.save(new DiningTable(id, request.label(), request.seats(), request.area())));
+        return toResponse(reservations.updateTable(new DiningTable(id, request.label(), request.seats(), request.area())));
     }
 
     public void delete(Long id) {
         find(id);
-        tables.deleteById(id);
+        reservations.deleteTable(id);
     }
 
     private DiningTable find(Long id) {

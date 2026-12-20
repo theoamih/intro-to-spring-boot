@@ -1,4 +1,4 @@
-package com.selassies.table.model;
+package com.selassies.table.service;
 
 import com.selassies.table.dto.ReservationDetailResponse;
 

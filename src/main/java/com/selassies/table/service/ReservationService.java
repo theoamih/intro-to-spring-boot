@@ -10,7 +10,7 @@ import com.selassies.table.exception.NotFoundException;
 import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
 import com.selassies.table.exception.IdempotencyKeyReusedException;
-import com.selassies.table.model.BookingResult;
+import com.selassies.table.model.BookingAttempt;
 import com.selassies.table.model.DiningTable;
 import com.selassies.table.model.IdempotencyRecord;
 import com.selassies.table.model.Reservation;
@@ -32,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 @Service
 public class ReservationService {
@@ -44,6 +45,8 @@ public class ReservationService {
     private final Duration seating;
 
     private final Object reservationLock = new Object();
+
+    private static final int MAX_KEY_LENGTH = 100;
 
     public ReservationService(
         ReservationRepository reservations,
@@ -124,7 +127,14 @@ public class ReservationService {
                 );
             }
 
-            ReservationRequest attempt = new ReservationRequest(
+            if (idempotencyKey.length() > MAX_KEY_LENGTH) {
+                throw new BookingRuleException(
+                    "Idempotency-Key",
+                    "An idempotency key can be at most " + MAX_KEY_LENGTH + " characters."
+                );
+            }
+
+            BookingAttempt attempt = new BookingAttempt(
                 tableId,
                 request.date(),
                 request.time(),
@@ -165,16 +175,21 @@ public class ReservationService {
                 )
             );
 
+            IdempotencyRecord record = new IdempotencyRecord(
+                attempt,
+                saved.getId()
+            );
+
             try {
                 idempotencyKeys.save(
                     idempotencyKey,
-                    new IdempotencyRecord(
-                        attempt,
-                        saved.getId()
-                    )
+                    record
                 );
             } catch (RuntimeException failure) {
-                idempotencyKeys.delete(idempotencyKey);
+                idempotencyKeys.delete(
+                    idempotencyKey,
+                    record
+                );
                 undoBooking(saved);
                 throw failure;
             }
@@ -299,11 +314,54 @@ public class ReservationService {
         }
     }
 
+    // Table changes run under the reservation lock, so a booking cannot slip in between the check and the change.
+    public DiningTable updateTable(DiningTable changed) {
+        synchronized (reservationLock) {
+            requireTable(changed.getId());
+
+            boolean tooSmall = upcomingConfirmedOn(changed.getId())
+                .anyMatch(reservation -> reservation.getPartySize() > changed.getSeats());
+
+            if (tooSmall) {
+                throw new ConflictException(
+                    "Table " + changed.getId() + " is too small for an upcoming confirmed reservation"
+                );
+            }
+
+            return tables.save(changed);
+        }
+    }
+
+    public void deleteTable(Long tableId) {
+        synchronized (reservationLock) {
+            requireTable(tableId);
+
+            if (upcomingConfirmedOn(tableId).findAny().isPresent()) {
+                throw new ConflictException(
+                    "Table " + tableId + " has upcoming confirmed reservations"
+                );
+            }
+
+            tables.deleteById(tableId);
+        }
+    }
+
     private Reservation find(Long id) {
         return reservations
             .findById(id)
             .filter(reservation -> reservation.getStatus() != ReservationStatus.CANCELLED)
             .orElseThrow(() -> new NotFoundException("Reservation " + id + " not found"));
+    }
+
+    // Confirmed reservations on this table whose seating has not finished yet.
+    private Stream<Reservation> upcomingConfirmedOn(Long tableId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        return reservations.findAll()
+            .stream()
+            .filter(reservation -> reservation.getTableId().equals(tableId)
+                && reservation.getStatus() == ReservationStatus.CONFIRMED
+                && LocalDateTime.of(reservation.getDate(), reservation.getTime()).plus(seating).isAfter(now));
     }
 
     private void requireNotInPast(
@@ -451,8 +509,27 @@ public class ReservationService {
             .map(event -> new ReservationEventResponse(
                 event.type(),
                 event.timestamp(),
-                toDetailResponse(event.snapshot())
+                withMaskedPhone(toDetailResponse(event.snapshot()))
             ))
             .toList();
+    }
+
+    // History shows only the last four digits of a phone number.
+    static ReservationDetailResponse withMaskedPhone(ReservationDetailResponse reservation) {
+        String phone = reservation.phone();
+        String masked = phone.length() <= 4
+            ? "****"
+            : "*".repeat(phone.length() - 4) + phone.substring(phone.length() - 4);
+
+        return new ReservationDetailResponse(
+            reservation.id(),
+            reservation.tableId(),
+            reservation.date(),
+            reservation.time(),
+            reservation.partySize(),
+            reservation.guestName(),
+            masked,
+            reservation.status()
+        );
     }
 }

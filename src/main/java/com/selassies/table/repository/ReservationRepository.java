@@ -16,13 +16,12 @@ import java.util.concurrent.atomic.AtomicLong;
 
 @Repository
 public class ReservationRepository {
-
     private final Map<Long, Reservation> store = new ConcurrentHashMap<>();
     private final AtomicLong sequence = new AtomicLong();
 
     public ReservationRepository() {
-        save(new Reservation(null, 2L, LocalDate.of(2026, 12, 12), LocalTime.of(19, 0), 4, "Ama Owusu", "0244000111",ReservationStatus.CONFIRMED));
-        save(new Reservation(null, 1L, LocalDate.of(2026, 12, 12), LocalTime.of(20, 0), 2, "Kofi Mensah", "0201234567",ReservationStatus.CONFIRMED));
+        save(new Reservation(null, 2L, LocalDate.of(2026, 12, 12), LocalTime.of(19, 0), 4, "Ama Owusu", "0244000111", ReservationStatus.CONFIRMED));
+        save(new Reservation(null, 1L, LocalDate.of(2026, 12, 12), LocalTime.of(20, 0), 2, "Kofi Mensah", "0201234567", ReservationStatus.CONFIRMED));
     }
 
     public List<Reservation> findAll() {
@@ -33,6 +32,7 @@ public class ReservationRepository {
             .toList();
     }
 
+    // Filters in memory; with a database this would be a query on the date column.
     public List<Reservation> findByDate(LocalDate date) {
         return findAll()
             .stream()
@@ -40,24 +40,24 @@ public class ReservationRepository {
             .toList();
     }
 
-    public Optional<Reservation> findById(Long id) { 
-        return Optional.ofNullable(store.get(id)); 
+    public Optional<Reservation> findById(Long id) {
+        return Optional.ofNullable(store.get(id));
     }
 
     public Reservation save(Reservation reservation) {
         Long id = reservation.getId() != null ? reservation.getId() : sequence.incrementAndGet();
-        
+
         Reservation saved = new Reservation(
-            id, 
-            reservation.getTableId(), 
-            reservation.getDate(), 
+            id,
+            reservation.getTableId(),
+            reservation.getDate(),
             reservation.getTime(),
-            reservation.getPartySize(), 
-            reservation.getGuestName(), 
+            reservation.getPartySize(),
+            reservation.getGuestName(),
             reservation.getPhone(),
             reservation.getStatus()
         );
-        
+
         store.put(id, saved);
         return saved;
     }
@@ -66,5 +66,4 @@ public class ReservationRepository {
     public void delete(Long id) {
         store.remove(id);
     }
-
 }
