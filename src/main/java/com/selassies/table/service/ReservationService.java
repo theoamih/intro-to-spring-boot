@@ -5,6 +5,7 @@ import com.selassies.table.dto.ReservationEventResponse;
 import com.selassies.table.dto.ReservationRequest;
 import com.selassies.table.dto.ReservationResponse;
 import com.selassies.table.dto.TableReservationRequest;
+import com.selassies.table.dto.TableResponse;
 import com.selassies.table.exception.NotFoundException;
 import com.selassies.table.exception.BookingRuleException;
 import com.selassies.table.exception.ConflictException;
@@ -255,6 +256,19 @@ public class ReservationService {
        }
     }
 
+    public List<TableResponse> availableTables(
+        LocalDate date,
+        LocalTime time
+    ) {
+        synchronized (reservationLock) {
+            return tables.findAll()
+                .stream()
+                .filter(table -> isFree(table.getId(), date, time, null))
+                .map(TableService::toResponse)
+                .toList();
+        }
+    }
+
     private Reservation find(Long id) {
         return reservations
             .findById(id)
@@ -291,7 +305,12 @@ public class ReservationService {
     }
     
     
-    private void requireFreeSeating(Long tableId,LocalDate date, LocalTime time, Long excludingId){
+    private boolean isFree(
+        Long tableId,
+        LocalDate date,
+        LocalTime time,
+        Long excludingId
+    ) {
         LocalDateTime start = LocalDateTime.of(date,time);
         LocalDateTime end = start.plus(seating);
         
@@ -309,10 +328,20 @@ public class ReservationService {
                 return start.isBefore(otherEnd) && otherStart.isBefore(end);
             });
         
-        if(willClash){
-            throw new ConflictException("Table " + tableId + " is already reserved during the requested seating");
-        }        
-        
+        return !willClash;
+    }
+
+    private void requireFreeSeating(
+        Long tableId,
+        LocalDate date,
+        LocalTime time,
+        Long excludingId
+    ) {
+        if (!isFree(tableId, date, time, excludingId)) {
+            throw new ConflictException(
+                "Table " + tableId + " is already reserved during the requested seating"
+            );
+        }
     }
     
    private Reservation book(Reservation candidate) {
