@@ -6,12 +6,15 @@ import com.selassies.table.exception.IdempotencyKeyReusedException;
 import com.selassies.table.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import tools.jackson.core.JacksonException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -87,6 +90,48 @@ public class GlobalExceptionHandler {
                 "Invalid value '" + exception.getValue() + "'."
             )
         );
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> unreadable(HttpMessageNotReadableException exception) {
+        String field = failedField(exception);
+
+        if (field == null) {
+            return build(
+                HttpStatus.BAD_REQUEST,
+                "Request body is missing or is not valid JSON",
+                Map.of()
+            );
+        }
+
+        return build(
+            HttpStatus.BAD_REQUEST,
+            "Invalid request",
+            Map.of(
+                field,
+                "Invalid value."
+            )
+        );
+    }
+
+    // Finds the JSON field Jackson could not read, for example "date" in {"date":"not-a-date"}.
+    // Returns null when no single field is to blame, for example when the JSON itself is broken.
+    private static String failedField(HttpMessageNotReadableException exception) {
+        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof JacksonException jackson) {
+                String field = null;
+
+                for (JacksonException.Reference reference : jackson.getPath()) {
+                    if (reference.getPropertyName() != null) {
+                        field = reference.getPropertyName();
+                    }
+                }
+
+                return field;
+            }
+        }
+
+        return null;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

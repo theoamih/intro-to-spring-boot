@@ -172,6 +172,37 @@ class TableReservationApiTest {
     }
 
     @Test
+    void rejectsAnInvalidDateInTheBody() throws Exception {
+        mockMvc.perform(book("key-1", BODY.replace("2026-12-24", "not-a-date")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid request"))
+                .andExpect(jsonPath("$.fields.date").value("Invalid value."));
+    }
+
+    @Test
+    void rejectsAnInvalidTimeInTheBody() throws Exception {
+        mockMvc.perform(book("key-1", BODY.replace("19:30", "25:99")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.time").value("Invalid value."));
+    }
+
+    @Test
+    void rejectsAValueOfTheWrongType() throws Exception {
+        mockMvc.perform(book("key-1", BODY.replace("\"partySize\":3", "\"partySize\":\"three\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.partySize").value("Invalid value."));
+    }
+
+    @Test
+    void rejectsMalformedJson() throws Exception {
+        mockMvc.perform(book("key-1", "{\"date\":"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Request body is missing or is not valid JSON"))
+                .andExpect(jsonPath("$.fields").isEmpty());
+    }
+
+    @Test
     void rejectsAPartyLargerThanTheTable() throws Exception {
         mockMvc.perform(post("/api/tables/1/reservations")
                         .header("Idempotency-Key", "key-1")
