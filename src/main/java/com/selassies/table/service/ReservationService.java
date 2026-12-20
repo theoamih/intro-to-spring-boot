@@ -167,13 +167,18 @@ public class ReservationService {
                 )
             );
 
-            idempotencyKeys.save(
-                idempotencyKey,
-                new IdempotencyRecord(
-                    attempt,
-                    saved.getId()
-                )
-            );
+            try {
+                idempotencyKeys.save(
+                    idempotencyKey,
+                    new IdempotencyRecord(
+                        attempt,
+                        saved.getId()
+                    )
+                );
+            } catch (RuntimeException failure) {
+                undoBooking(saved);
+                throw failure;
+            }
 
             return new BookingResult(
                 toDetailResponse(saved),
@@ -225,7 +230,13 @@ public class ReservationService {
                 )
             );
         
-            record(ReservationEventType.UPDATED,saved);         
+            try {
+                record(ReservationEventType.UPDATED, saved);
+            } catch (RuntimeException failure) {
+                reservations.save(existing);
+                throw failure;
+            }
+
             return toResponse(saved);     
        }
     }
@@ -246,7 +257,12 @@ public class ReservationService {
                     ReservationStatus.CANCELLED
                 ));
             
-            record(ReservationEventType.CANCELLED,saved);   
+            try {
+                record(ReservationEventType.CANCELLED, saved);
+            } catch (RuntimeException failure) {
+                reservations.save(reservation);
+                throw failure;
+            }
         } 
     }
     
@@ -374,9 +390,21 @@ public class ReservationService {
 
         Reservation saved = reservations.save(candidate);
 
-        record(ReservationEventType.CREATED,saved);
+        try {
+            record(ReservationEventType.CREATED, saved);
+        } catch (RuntimeException failure) {
+            undoBooking(saved);
+            throw failure;
+        }
 
         return saved;
+    }
+
+    // Removes a booking whose history or idempotency key could not be saved,
+    // so a failed request leaves nothing behind and its retry starts again.
+    private void undoBooking(Reservation saved) {
+        reservations.delete(saved.getId());
+        histories.discard(saved.getId());
     }
     
     private void record(ReservationEventType type, Reservation snapshot){

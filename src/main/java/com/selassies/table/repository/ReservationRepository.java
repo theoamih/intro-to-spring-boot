@@ -62,4 +62,9 @@ public class ReservationRepository {
         return saved;
     }
 
+    // Only used to undo a booking that could not be completed. Cancelling never removes a reservation.
+    public void delete(Long id) {
+        store.remove(id);
+    }
+
 }

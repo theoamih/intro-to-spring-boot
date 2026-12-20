@@ -24,4 +24,9 @@ public class ReservationHistoryRepository{
    public List<ReservationEvent> findByReservationId(Long reservationId) {
         return List.copyOf(history.getOrDefault(reservationId, List.of()));
     }
+
+    // Only used to undo a booking that could not be completed. The history of real bookings is never removed.
+    public void discard(Long reservationId) {
+        history.remove(reservationId);
+    }
 }
